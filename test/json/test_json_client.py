@@ -1,6 +1,7 @@
 # pyright: reportPrivateUsage=false
 """Tests for EgaugeJsonClient."""
 
+import logging
 import pytest
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -265,6 +266,37 @@ async def test_get_register_info_success():
     assert "Total Usage" in registers
     assert registers["Total Usage"].did == 12
     assert mock_client.calls[0][2] == {"virtual": "value"}
+
+
+@pytest.mark.asyncio
+async def test_get_register_info_skips_unknown_type(
+    caplog: pytest.LogCaptureFixture,
+):
+    """Test that a register with an unknown type is skipped with a warning."""
+    response_data: dict[str, Any] = {
+        "ts": "1678330813.000129799",
+        "registers": [
+            {"name": "Grid", "type": "P", "idx": 17, "did": 0},
+            {"name": "REACTIVE-POWER", "type": "PQ", "idx": 24, "did": 2},
+            {"name": "Solar", "type": "P", "idx": 18, "did": 1},
+        ],
+    }
+
+    mock_client = MultiResponseClient()
+    mock_client.add_get_handler("/register", response_data)
+    mock_auth = MockAuthManager()
+
+    client = EgaugeJsonClient(
+        "egauge12345.local", "owner", "pass", mock_client, auth=mock_auth
+    )
+
+    with caplog.at_level(logging.WARNING):
+        registers = await client.get_register_info()
+
+    assert set(registers) == {"Grid", "Solar"}
+    assert registers["Grid"].type == RegisterType.POWER
+    assert registers["Solar"].type == RegisterType.POWER
+    assert "REACTIVE-POWER" in caplog.text
 
 
 @pytest.mark.asyncio

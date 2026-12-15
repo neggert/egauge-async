@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime as dt, timedelta, timezone
 from typing import NoReturn
 
@@ -16,6 +17,8 @@ from egauge_async.exceptions import (
 )
 
 _DEFAULT_REGISTER_PARAMS = {"virtual": "value"}
+
+logger = logging.getLogger(__name__)
 
 
 class EgaugeJsonClient:
@@ -157,9 +160,19 @@ class EgaugeJsonClient:
                     f"Register '{reg['name']}' missing 'idx' field in response"
                 )
 
+            try:
+                register_type = RegisterType(reg["type"])
+            except ValueError:
+                logger.warning(
+                    "Skipping register %r with unknown type %r",
+                    reg["name"],
+                    reg["type"],
+                )
+                continue
+
             registers[reg["name"]] = RegisterInfo(
                 name=reg["name"],
-                type=RegisterType(reg["type"]),
+                type=register_type,
                 idx=reg["idx"],
                 did=reg.get("did"),
             )
